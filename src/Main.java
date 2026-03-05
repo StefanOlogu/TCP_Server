@@ -30,28 +30,43 @@ public class Main {
         }
 
         public void run(){
-            try{
-                BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                PrintWriter writer = new PrintWriter(socket.getOutputStream(),true);
+            try (DataInputStream in = new DataInputStream(socket.getInputStream());
+                 DataOutputStream out = new DataOutputStream(socket.getOutputStream())){
 
-                writer.println("Welcome to the server! Type 'quit' to exit");
+                System.out.println("Trying to receive the TLV packets...");
 
-                String clientMessage;
-                while((clientMessage = reader.readLine()) != null){
-                    System.out.println("Client says: " + clientMessage);
+                    while(true){
+                        byte messageType=in.readByte();
 
-                    if(clientMessage.equalsIgnoreCase("quit")){
-                        writer.println("Goodbye");
-                        break;
+                        int payloadLength=in.readInt();
+
+                        byte[] payload= new byte[payloadLength];
+                        in.readFully(payload);
+
+                        if(payloadLength > (1024 * 1024)) //1MB max
+                        {
+                            System.err.println("Payload is too large, closing connection");
+                            break;
+                        }
+
+                        if (messageType == 1){  //Text Message
+                            String textMessage= new String(payload,"UTF-8");
+                            System.out.println("Received text package: " + textMessage);
+
+                            out.writeUTF("Server received the message of length: " + payloadLength);
+                        }
+
+                        else if(messageType == 2){
+                            System.out.println("System received the quiting package, closing connection");
+                            break;
+                        }
+                        else{
+                            System.out.println("Unknown package type: " + messageType);
+                        }
                     }
-                    writer.println("Server echoes: " + clientMessage);
-                }
-
-                System.out.println("Served closed");
-                socket.close();
             }
             catch (IOException e){
-                System.err.println("Error handling exception: " + e.getMessage());
+                System.err.println("Client disconnected or error occurred");
             }
         }
     }
