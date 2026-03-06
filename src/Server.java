@@ -2,7 +2,7 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 
-public class Main {
+public class Server {
     public static void main(String[] args) {
         int port = 8080;
 
@@ -16,7 +16,7 @@ public class Main {
                 ClientHandler handler = new ClientHandler(clientSocket);
                 new Thread(handler).start();
             }
-        } catch (Exception e) {
+        } catch (IOException e) {
             e.printStackTrace();
         }
     }
@@ -33,7 +33,8 @@ public class Main {
             try (DataInputStream in = new DataInputStream(socket.getInputStream());
                  DataOutputStream out = new DataOutputStream(socket.getOutputStream())){
 
-                System.out.println("Trying to receive the TLV packets...");
+                System.out.println("Ready to receive files ...");
+                FileOutputStream fileOutputStream =null;
 
                     while(true){
                         byte messageType=in.readByte();
@@ -41,27 +42,28 @@ public class Main {
                         int payloadLength=in.readInt();
 
                         byte[] payload= new byte[payloadLength];
-                        in.readFully(payload);
 
-                        if(payloadLength > (1024 * 1024)) //1MB max
-                        {
-                            System.err.println("Payload is too large, closing connection");
-                            break;
+                        if(payloadLength>0){
+                            in.readFully(payload);
                         }
 
-                        if (messageType == 1){  //Text Message
-                            String textMessage= new String(payload,"UTF-8");
-                            System.out.println("Received text package: " + textMessage);
-
-                            out.writeUTF("Server received the message of length: " + payloadLength);
+                        if(messageType == 1) { //Name of the file
+                            String fileName= new String(payload,"UTF-8");
+                            System.out.println("Receiving file: " + fileName);
+                            fileOutputStream = new FileOutputStream("server_" + fileName);
                         }
-
-                        else if(messageType == 2){
-                            System.out.println("System received the quiting package, closing connection");
-                            break;
+                        else if(messageType == 2){//Data of the file
+                            if(fileOutputStream != null){
+                                fileOutputStream.write(payload);
+                                System.out.println("Received chunk of " + payload.length + " bytes");
+                            }
                         }
                         else{
-                            System.out.println("Unknown package type: " + messageType);
+                            System.out.println("End of file reached. File transfer complete");
+                            if(fileOutputStream != null){
+                                fileOutputStream.close();
+                            }
+                            break;
                         }
                     }
             }
